@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USERS ───────────────────────────────
+model User {
+  id          String   @id @default(uuid())
+  firebaseUid String   @unique
+  name        String
+  phone       String   @unique
+  email       String?
+  role        Role
+  language    String   @default("en")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  farmer      Farmer?
+  orders      Order[]
+  reviews     Review[]
+  agentGroups FarmerGroup[]
+  verifiedFarmers Farmer[] @relation("VerifiedBy")
+  agentCode   AgentCode?
+
+  @@map("users")
+}
+
+enum Role {
+  CUSTOMER
+  FARMER
+  AGENT
+}
+
+// ─── FARMERS ─────────────────────────────
+model Farmer {
+  id             String        @id @default(uuid())
+  userId         String        @unique
+  user           User          @relation(fields: [userId], references: [id])
+  village        String
+  mandal         String?
+  district       String
+  state          String
+  pincode        String
+  lat            Float?
+  lng            Float?
+  certType       String?
+  certNumber     String?
+  certFile       String?
+  verifyStatus   VerifyStatus  @default(PENDING)
+  verifyMethod   VerifyMethod?
+  verifiedById   String?
+  verifiedBy     User?         @relation("VerifiedBy", fields: [verifiedById], references: [id])
+  verifiedAt     DateTime?
+  groupId        String?
+  group          FarmerGroup?  @relation(fields: [groupId], references: [id])
+  bankName       String?
+  bankAccount    String?
+  bankIfsc       String?
+  upiId          String?
+  createdAt      DateTime      @default(now())
+
+  products       Product[]
+  orderItems     OrderItem[]
+  reviews        Review[]
+  transactions   Transaction[]
+  verifyRequests VerifyRequest[]
+
+  @@map("farmers")
+}
+
+enum VerifyStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  AGENT_REQUESTED
+}
+
+enum VerifyMethod {
+  CERTIFICATE
+  AGENT_VISIT
+  GROUP
+}
+
+// ─── FARMER GROUPS ────────────────────────
+model FarmerGroup {
+  id        String   @id @default(uuid())
+  name      String
+  district  String
+  state     String
+  agentId   String
+  agent     User     @relation(fields: [agentId], references: [id])
+  createdAt DateTime @default(now())
+
+  farmers   Farmer[]
+
+  @@map("farmer_groups")
+}
+
+// ─── AGENT CODES ─────────────────────────
+model AgentCode {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  agentId   String?  @unique
+  agent     User?    @relation(fields: [agentId], references: [id])
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("agent_codes")
+}
+
+// ─── PRODUCTS ────────────────────────────
+model Product {
+  id          String    @id @default(uuid())
+  farmerId    String
+  farmer      Farmer    @relation(fields: [farmerId], references: [id])
+  name        String
+  nameTe      String?
+  nameHi      String?
+  nameTa      String?
+  category    String
+  description String?
+  pricePerKg  Float
+  stockKg     Float
+  unit        String    @default("kg")
+  harvestDate DateTime?
+  shelfLife   String?
+  image       String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  orderItems  OrderItem[]
+  reviews     Review[]
+
+  @@map("products")
+}
+
+// ─── ORDERS ──────────────────────────────
+model Order {
+  id              String        @id @default(uuid())
+  customerId      String
+  customer        User          @relation(fields: [customerId], references: [id])
+  totalAmount     Float
+  status          OrderStatus   @default(PLACED)
+  deliveryAddress String
+  deliveryLat     Float?
+  deliveryLng     Float?
+  paymentMethod   String        @default("upi")
+  paymentStatus   PaymentStatus @default(PENDING)
+  txnId           String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  items        OrderItem[]
+  tracking     TrackingEvent[]
+  transactions Transaction[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PLACED
+  CONFIRMED
+  PACKED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+// ─── ORDER ITEMS ─────────────────────────
+model OrderItem {
+  id         String  @id @default(uuid())
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id])
+  productId  String
+  product    Product @relation(fields: [productId], references: [id])
+  farmerId   String
+  farmer     Farmer  @relation(fields: [farmerId], references: [id])
+  quantityKg Float
+  pricePerKg Float
+  subtotal   Float
+
+  @@map("order_items")
+}
+
+// ─── GPS TRACKING ────────────────────────
+model TrackingEvent {
+  id          String   @id @default(uuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id])
+  status      String
+  lat         Float?
+  lng         Float?
+  description String?
+  createdAt   DateTime @default(now())
+
+  @@map("tracking_events")
+}
+
+// ─── REVIEWS ─────────────────────────────
+model Review {
+  id         String   @id @default(uuid())
+  orderId    String
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  customerId String
+  customer   User     @relation(fields: [customerId], references: [id])
+  farmerId   String
+  farmer     Farmer   @relation(fields: [farmerId], references: [id])
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@map("reviews")
+}
+
+// ─── VERIFICATION REQUESTS ───────────────
+model VerifyRequest {
+  id         String   @id @default(uuid())
+  farmerId   String
+  farmer     Farmer   @relation(fields: [farmerId], references: [id])
+  agentId    String?
+  status     String   @default("pending")
+  notes      String?
+  agentNotes String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("verify_requests")
+}
+
+// ─── TRANSACTIONS ─────────────────────────
+model Transaction {
+  id        String   @id @default(uuid())
+  orderId   String?
+  order     Order?  @relation(fields: [orderId], references: [id])
+  farmerId  String
+  farmer    Farmer   @relation(fields: [farmerId], references: [id])
+  amount    Float
+  type      String
+  status    String   @default("pending")
+  txnRef    String?
+  createdAt DateTime @default(now())
+
+  @@map("transactions")
+}
